@@ -2,6 +2,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { useTranslation, Trans } from "react-i18next";
 import { api, Icon, toast } from "@/components/ui";
+import { useZipUpload } from "@/components/useZipUpload";
 
 // PalSchema content-mod management. Sits under the UE4SS section (PalSchema is a UE4SS
 // mod): install the framework — downloaded from GitHub or from a user-provided zip —
@@ -11,6 +12,7 @@ export default function PalSchemaPanel({ worldId, world, running }) {
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState(false);
   const isElectron = typeof window !== "undefined" && window.desktop?.isElectron;
+  const { inputRef, pickZip: uploadZip } = useZipUpload();
   const windowsTarget = (world?.platform || "windows") === "windows";
 
   const load = useCallback(async () => {
@@ -24,8 +26,7 @@ export default function PalSchemaPanel({ worldId, world, running }) {
     if (running) return toast(t("palschema.stopFirst"), "error");
     let zipPath = null;
     if (fromZip) {
-      if (!isElectron) return toast(t("common.pickerDesktop"));
-      zipPath = await window.desktop.pickZip();
+      zipPath = isElectron ? await window.desktop.pickZip() : await uploadZip();
       if (!zipPath) return;
     }
     setBusy(true);
@@ -38,8 +39,7 @@ export default function PalSchemaPanel({ worldId, world, running }) {
   };
 
   const importMod = async () => {
-    if (!isElectron) return toast(t("common.pickerDesktop"));
-    const zipPath = await window.desktop.pickZip();
+    const zipPath = isElectron ? await window.desktop.pickZip() : await uploadZip();
     if (!zipPath) return;
     setBusy(true);
     try {
@@ -71,6 +71,7 @@ export default function PalSchemaPanel({ worldId, world, running }) {
 
   return (
     <div>
+      <input ref={inputRef} type="file" accept=".zip" style={{ display: "none" }} />
       <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", marginBottom: "0.4rem" }}>
         <h3 className="heading" style={{ fontSize: "1.05rem", margin: 0 }}>{t("palschema.title")}</h3>
         {data.installed

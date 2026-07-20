@@ -2,12 +2,14 @@
 import { useEffect, useState, useCallback } from "react";
 import { useTranslation, Trans } from "react-i18next";
 import { api, Icon, toast } from "@/components/ui";
+import { useZipUpload } from "@/components/useZipUpload";
 
 export default function Ue4ssPanel({ worldId, running }) {
   const { t } = useTranslation();
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState(false);
   const isElectron = typeof window !== "undefined" && window.desktop?.isElectron;
+  const { inputRef, pickZip: uploadZip } = useZipUpload();
 
   const load = useCallback(async () => {
     try { setData(await api(`/api/worlds/${worldId}/ue4ss`)); }
@@ -17,9 +19,8 @@ export default function Ue4ssPanel({ worldId, running }) {
   useEffect(() => { load(); }, [load]);
 
   const installUe4ss = async () => {
-    if (!isElectron) return toast(t("common.pickerDesktop"));
     if (running) return toast(t("ue4ss.stopBeforeInstall"), "error");
-    const zipPath = await window.desktop.pickZip();
+    const zipPath = isElectron ? await window.desktop.pickZip() : await uploadZip();
     if (!zipPath) return;
     setBusy(true);
     try {
@@ -36,8 +37,7 @@ export default function Ue4ssPanel({ worldId, running }) {
   };
 
   const importMod = async () => {
-    if (!isElectron) return toast(t("common.pickerDesktop"));
-    const zipPath = await window.desktop.pickZip();
+    const zipPath = isElectron ? await window.desktop.pickZip() : await uploadZip();
     if (!zipPath) return;
     setBusy(true);
     try {
@@ -69,6 +69,7 @@ export default function Ue4ssPanel({ worldId, running }) {
 
   return (
     <div>
+      <input ref={inputRef} type="file" accept=".zip" style={{ display: "none" }} />
       <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", marginBottom: "0.4rem" }}>
         <h3 className="heading" style={{ fontSize: "1.05rem", margin: 0 }}>{t("ue4ss.title")}</h3>
         {data.installed

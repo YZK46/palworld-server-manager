@@ -21,20 +21,43 @@ export default function Shell({ children }) {
   const { theme, toggle } = useTheme();
   const { t } = useTranslation();
   const path = usePathname();
+  // The /login page renders its own full-bleed layout (no sidebar, no version
+  // polling, no toasts) because it's reachable while unauthenticated - letting
+  // the normal Shell run there would fire off /api/* calls that all 401.
+  const isLoginPage = path === "/login";
   const [toasts, setToasts] = useState([]);
   const [collapsed, setCollapsed] = useState(false);
   const [ver, setVer] = useState(null);
   const jobs = useJobsPoll();
   const jobSummary = summarize(jobs);
+  // `window.desktop` is set by the Electron preload; absent in a browser. Used
+  // to show the logout button only in the web deployment (Electron has no
+  // session to log out of).
+  const isWeb = typeof window !== "undefined" && !window.desktop?.isElectron;
 
   useEffect(() => {
+    if (isLoginPage) return;
     const load = () => fetch("/api/app/version").then((r) => r.json()).then(setVer).catch(() => {});
     load();
     // Re-check every 30 min so an open window keeps the update badge current. The
     // server caches the GitHub lookup on the same cadence, so this stays cheap.
     const id = setInterval(load, 30 * 60 * 1000);
     return () => clearInterval(id);
-  }, []);
+  }, [isLoginPage]);
+
+  const logout = async () => {
+    try { await fetch("/api/logout", { method: "POST" }); } catch {}
+    // Full reload to /login so no stale state from the authenticated session
+    // lingers in client-side caches.
+    window.location.href = "/login";
+  };
+
+  useEffect(() => {
+    if (isLoginPage) return;
+    // restore collapse preference
+    try { const v = window.__palSidebar; if (typeof v === "boolean") setCollapsed(v); } catch {}
+  }, [isLoginPage]);
+  const toggleCollapse = () => setCollapsed((c) => { const n = !c; try { window.__palSidebar = n; } catch {} return n; });
 
   const openRelease = () => {
     const url = ver?.releaseUrl;
@@ -42,18 +65,18 @@ export default function Shell({ children }) {
   };
 
   useEffect(() => {
-    // restore collapse preference
-    try { const v = window.__palSidebar; if (typeof v === "boolean") setCollapsed(v); } catch {}
-  }, []);
-  const toggleCollapse = () => setCollapsed((c) => { const n = !c; try { window.__palSidebar = n; } catch {} return n; });
-
-  useEffect(() => {
+    if (isLoginPage) return;
     registerToast((msg, kind) => {
       const id = Math.random().toString(36).slice(2);
       setToasts((t) => [...t, { id, msg, kind }]);
       setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3800);
     });
-  }, []);
+  }, [isLoginPage]);
+
+  // Login page: bare layout, no sidebar/toasts/wizard.
+  if (isLoginPage) {
+    return <>{children}</>;
+  }
 
   const W = collapsed ? 68 : 236;
 
@@ -129,12 +152,22 @@ export default function Shell({ children }) {
                 <Icon name="download" size={18} />
               </button>
             ) : (
-              <button onClick={toggle} title={t("action.toggleTheme")}
-                style={{ background: "transparent", border: "none", cursor: "pointer", color: "var(--ink-soft)", padding: 7, borderRadius: 8, display: "grid", placeItems: "center", transition: "background 0.15s" }}
-                onMouseEnter={(e) => (e.currentTarget.style.background = "var(--line)")}
-                onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}>
-                <Icon name={theme === "dark" ? "sun" : "moon"} size={18} />
-              </button>
+              <div style={{ display: "flex", alignItems: "center", gap: "0.2rem" }}>
+                <button onClick={toggle} title={t("action.toggleTheme")}
+                  style={{ background: "transparent", border: "none", cursor: "pointer", color: "var(--ink-soft)", padding: 7, borderRadius: 8, display: "grid", placeItems: "center", transition: "background 0.15s" }}
+                  onMouseEnter={(e) => (e.currentTarget.style.background = "var(--line)")}
+                  onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}>
+                  <Icon name={theme === "dark" ? "sun" : "moon"} size={18} />
+                </button>
+                {isWeb && (
+                  <button onClick={logout} title={t("auth.logout")}
+                    style={{ background: "transparent", border: "none", cursor: "pointer", color: "var(--ink-soft)", padding: 7, borderRadius: 8, display: "grid", placeItems: "center", transition: "background 0.15s" }}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = "var(--line)")}
+                    onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}>
+                    <Icon name="back" size={18} />
+                  </button>
+                )}
+              </div>
             )}
           </div>
         </div>
