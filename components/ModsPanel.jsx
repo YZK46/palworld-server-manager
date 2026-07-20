@@ -2,6 +2,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { useTranslation, Trans } from "react-i18next";
 import { api, Icon, toast } from "@/components/ui";
+import { useZipUpload } from "@/components/useZipUpload";
 
 export default function ModsPanel({ worldId, running }) {
   const { t } = useTranslation();
@@ -16,6 +17,7 @@ export default function ModsPanel({ worldId, running }) {
   // The mod awaiting a force-enable confirmation, if any.
   const [forcing, setForcing] = useState(null);
   const isElectron = typeof window !== "undefined" && window.desktop?.isElectron;
+  const { inputRef, pickZip: uploadZip } = useZipUpload();
 
   const load = useCallback(async () => {
     try { setData(await api(`/api/worlds/${worldId}/mods`)); }
@@ -44,8 +46,7 @@ export default function ModsPanel({ worldId, running }) {
   };
 
   const importZip = async () => {
-    if (!isElectron) return toast(t("common.pickerDesktop"));
-    const zipPath = await window.desktop.pickZip();
+    const zipPath = isElectron ? await window.desktop.pickZip() : await uploadZip();
     if (!zipPath) return;
     setBusy(true);
     try {
@@ -139,6 +140,8 @@ export default function ModsPanel({ worldId, running }) {
 
   return (
     <div>
+      {/* Hidden file input for browser-mode zip uploads (replaces Electron's pickZip) */}
+      <input ref={inputRef} type="file" accept=".zip" style={{ display: "none" }} />
       {/* platform + restart notices */}
       {data.windowsOnlyWarning && (
         <Notice color="var(--yellow)">

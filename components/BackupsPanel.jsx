@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, Icon, fmtBytes, fmtTime, toast } from "@/components/ui";
+import { useZipUpload } from "@/components/useZipUpload";
 
 export default function BackupsPanel({ worldId, backups, running, onChange }) {
   const { t } = useTranslation();
@@ -9,6 +10,7 @@ export default function BackupsPanel({ worldId, backups, running, onChange }) {
   const [importing, setImporting] = useState(false);
   const [loc, setLoc] = useState(null);
   const isElectron = typeof window !== "undefined" && window.desktop?.isElectron;
+  const { inputRef, pickZip: uploadZip } = useZipUpload();
 
   useEffect(() => {
     api(`/api/settings/backup-dir?worldId=${encodeURIComponent(worldId)}`).then((r) => setLoc(r.backup)).catch(() => {});
@@ -40,8 +42,7 @@ export default function BackupsPanel({ worldId, backups, running, onChange }) {
 
   const importSave = async () => {
     if (running) return toast(t("backups.stopBeforeImport"), "error");
-    if (!isElectron) return toast(t("backups.importPickerDesktop"));
-    const zipPath = await window.desktop.pickZip();
+    const zipPath = isElectron ? await window.desktop.pickZip() : await uploadZip();
     if (!zipPath) return;
     setImporting(true);
     try {
@@ -54,6 +55,7 @@ export default function BackupsPanel({ worldId, backups, running, onChange }) {
 
   return (
     <div>
+      <input ref={inputRef} type="file" accept=".zip" style={{ display: "none" }} />
       <div style={{ display: "flex", gap: "0.6rem", marginBottom: "1rem", flexWrap: "wrap" }}>
         <button className="btn btn-primary" onClick={create} disabled={busy}>
           <Icon name="download" /> {busy ? t("backups.working") : t("backups.backupNow")}
